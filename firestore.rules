@@ -1,0 +1,206 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net — default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'data.routelink@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- Validation Blueprints (Total Array Guarding) ---
+    function isValidHighlights(arr) {
+      return arr is list
+        && arr.size() <= 10
+        && (arr.size() < 1 || (arr[0] is string && arr[0].size() <= 120))
+        && (arr.size() < 2 || (arr[1] is string && arr[1].size() <= 120))
+        && (arr.size() < 3 || (arr[2] is string && arr[2].size() <= 120))
+        && (arr.size() < 4 || (arr[3] is string && arr[3].size() <= 120))
+        && (arr.size() < 5 || (arr[4] is string && arr[4].size() <= 120))
+        && (arr.size() < 6 || (arr[5] is string && arr[5].size() <= 120))
+        && (arr.size() < 7 || (arr[6] is string && arr[6].size() <= 120))
+        && (arr.size() < 8 || (arr[7] is string && arr[7].size() <= 120))
+        && (arr.size() < 9 || (arr[8] is string && arr[8].size() <= 120))
+        && (arr.size() < 10 || (arr[9] is string && arr[9].size() <= 120));
+    }
+
+    function isValidImageUrls(arr) {
+      return arr is list
+        && arr.size() <= 6
+        && (arr.size() < 1 || (arr[0] is string && arr[0].size() <= 120000))
+        && (arr.size() < 2 || (arr[1] is string && arr[1].size() <= 120000))
+        && (arr.size() < 3 || (arr[2] is string && arr[2].size() <= 120000))
+        && (arr.size() < 4 || (arr[3] is string && arr[3].size() <= 120000))
+        && (arr.size() < 5 || (arr[4] is string && arr[4].size() <= 120000))
+        && (arr.size() < 6 || (arr[5] is string && arr[5].size() <= 120000));
+    }
+
+    function isValidAdItem(data) {
+      return data.keys().hasAll([
+          'category', 'title', 'subtitle', 'description', 'priceLabel',
+          'warrantyNote', 'highlights', 'imageUrls', 'whatsappText',
+          'featured', 'active', 'sortOrder', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'category', 'title', 'subtitle', 'description', 'priceLabel',
+          'warrantyNote', 'highlights', 'imageUrls', 'whatsappText',
+          'featured', 'active', 'sortOrder', 'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.category is string
+        && data.category in ['vpn', 'monitoring', 'setting', 'promo']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+        && data.subtitle is string && data.subtitle.size() <= 120
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 500
+        && data.priceLabel is string && data.priceLabel.size() >= 1 && data.priceLabel.size() <= 60
+        && data.warrantyNote is string && data.warrantyNote.size() <= 80
+        && isValidHighlights(data.highlights)
+        && isValidImageUrls(data.imageUrls)
+        && data.whatsappText is string && data.whatsappText.size() <= 300
+        && data.featured is bool
+        && data.active is bool
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 999
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdSettings(data) {
+      return data.keys().hasAll([
+          'brandName', 'tagline', 'leadText', 'heroImageUrls',
+          'whatsappUrl', 'phoneDisplay', 'address',
+          'ctaHeadline', 'ctaDescription', 'updatedByUid', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'brandName', 'tagline', 'leadText', 'heroImageUrls',
+          'whatsappUrl', 'phoneDisplay', 'address',
+          'ctaHeadline', 'ctaDescription', 'updatedByUid', 'updatedAt'
+        ])
+        && data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 80
+        && data.tagline is string && data.tagline.size() >= 1 && data.tagline.size() <= 160
+        && data.leadText is string && data.leadText.size() >= 1 && data.leadText.size() <= 400
+        && isValidImageUrls(data.heroImageUrls)
+        && data.whatsappUrl is string && data.whatsappUrl.size() >= 10 && data.whatsappUrl.size() <= 200 && data.whatsappUrl.matches('^https://.*$')
+        && data.phoneDisplay is string && data.phoneDisplay.size() >= 4 && data.phoneDisplay.size() <= 40
+        && data.address is string && data.address.size() >= 2 && data.address.size() <= 200
+        && data.ctaHeadline is string && data.ctaHeadline.size() >= 1 && data.ctaHeadline.size() <= 120
+        && data.ctaDescription is string && data.ctaDescription.size() >= 1 && data.ctaDescription.size() <= 300
+        && data.updatedByUid is string && data.updatedByUid == request.auth.uid && data.updatedByUid.size() <= 128
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidPlayerHistory(data) {
+      return data.keys().hasAll([
+          'playerName', 'genre', 'hero', 'vibe', 'gameTitle', 'source', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'playerName', 'genre', 'hero', 'vibe', 'gameTitle', 'source', 'createdAt'
+        ])
+        && data.playerName is string && data.playerName.size() >= 1 && data.playerName.size() <= 32
+        && data.genre is string && data.genre in ['runner', 'shooter', 'maze', 'breakout', 'dodger', 'platformer', 'classics']
+        && data.hero is string && data.hero.size() <= 120
+        && data.vibe is string && data.vibe.size() <= 32
+        && data.gameTitle is string && data.gameTitle.size() <= 80
+        && data.source is string && data.source in ['name_step', 'insert_coin', 'classics']
+        && data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'role', 'createdAt'])
+        && data.keys().hasOnly(['email', 'role', 'createdAt'])
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+        && data.role is string && data.role == 'admin'
+        && data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
+    // --- Collection: /ads/{adId} ---
+    match /ads/{adId} {
+      allow get: if isValidId(adId) && ((resource != null && existing().active == true) || isAdmin());
+      allow list: if existing().active == true || isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(adId)
+        && isValidAdItem(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerifiedUser()
+        && isValidId(adId)
+        && isValidAdItem(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'category', 'title', 'subtitle', 'description', 'priceLabel',
+          'warrantyNote', 'highlights', 'imageUrls', 'whatsappText',
+          'featured', 'active', 'sortOrder', 'updatedAt'
+        ])
+        && isAdmin();
+      allow delete: if isVerifiedUser() && isValidId(adId) && isAdmin();
+    }
+
+    // --- Collection: /ad_settings/{settingId} ---
+    match /ad_settings/{settingId} {
+      allow get: if isValidId(settingId) && (settingId == 'laguna' || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(settingId)
+        && isValidAdSettings(incoming())
+        && isAdmin();
+      allow update: if isVerifiedUser()
+        && isValidId(settingId)
+        && isValidAdSettings(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'brandName', 'tagline', 'leadText', 'heroImageUrls',
+          'whatsappUrl', 'phoneDisplay', 'address',
+          'ctaHeadline', 'ctaDescription', 'updatedByUid', 'updatedAt'
+        ])
+        && isAdmin();
+      allow delete: if isVerifiedUser() && isValidId(settingId) && isAdmin();
+    }
+
+    // --- Collection: /player_history/{entryId} ---
+    match /player_history/{entryId} {
+      allow get: if isValidId(entryId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(entryId) && isValidPlayerHistory(incoming());
+      allow update: if false;
+      allow delete: if isValidId(entryId) && isAdmin();
+    }
+
+    // --- Collection: /admins/{adminUid} ---
+    match /admins/{adminUid} {
+      allow get: if isVerifiedUser() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() && isValidId(adminUid) && isValidAdminUser(incoming()) && isAdmin();
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(adminUid) && isAdmin();
+    }
+  }
+}
